@@ -288,3 +288,121 @@ def get_global_temp_data_loaders(root_path='./global_temp', data_path='temp_glob
         # Test -- Decoders/Encoders
         *[test_loader[int(h)] for h in test_horizons],
     )
+
+
+
+"""
+Validation DataLoaders windowed like the test DataLoaders
+"""
+
+
+def get_ett_val_horizon_loaders(ett_root_path, dataset_name_1, dataset_name_2, from_csv, btc_size, time_covariates,
+                                patch_width, block_size, width_factor, test_horizons=None, scale=True,
+                                is_encoder_model=True):
+    """
+    Create one DataLoader per forecast horizon on the validation split of ETTx1 and ETTx2, built exactly like the
+    test loaders of `get_ett_data_loaders` (same dataset arguments and window sizes; only split='val' differs).
+    - Used to H_o rollout-based model selection on the validation split
+    Args:
+    - Same as `get_ett_data_loaders`.
+    Returns:
+    - Tuple of validation DataLoaders: ETTx1 horizons, then ETTx2 horizons, in the order of `test_horizons`
+      (same order and format as the test loaders returned by `get_ett_data_loaders`).
+    """
+    test_horizons= loaders_safety_checks(patch_width, block_size, width_factor, test_horizons)
+    _, sizes_te= get_train_val_test_sizes(patch_width, block_size, width_factor, test_horizons, is_encoder_model)
+
+    """ ----- setup for validation data, windowed like the test data - Encoders/Decoders ----- """
+    # forecast horizons: {96, 192, 336, 720}
+    val_h_loader_ett_1= {}
+    val_h_loader_ett_2= {}
+
+    for idx, horizon in enumerate(test_horizons):
+        size_te= sizes_te[idx]
+
+        val_h_ds_ett_1= Dataset_ETT(
+            root_path=ett_root_path, data_path=dataset_name_1, from_csv=from_csv, split='val', size=size_te,
+            features='MS', target='OT', scale=scale, timeenc=1, use_time_features=time_covariates
+        )
+        val_h_loader_ett_1[horizon]= DataLoader(val_h_ds_ett_1,  batch_size=btc_size, shuffle=False)
+
+        val_h_ds_ett_2= Dataset_ETT(
+            root_path=ett_root_path, data_path=dataset_name_2, from_csv=from_csv, split='val', size=size_te,
+            features='MS', target='OT', scale=scale, timeenc=1, use_time_features=time_covariates
+        )
+        val_h_loader_ett_2[horizon]= DataLoader(val_h_ds_ett_2, batch_size=btc_size, shuffle=False)
+
+    return (
+        *[val_h_loader_ett_1[int(h)] for h in test_horizons],
+        *[val_h_loader_ett_2[int(h)] for h in test_horizons],
+    )
+
+
+
+def get_custom_val_horizon_loaders(root_path, dataset_name, from_csv, btc_size, time_covariates, patch_width,
+                                   block_size, width_factor, freq='min', test_horizons=None, scale=True,
+                                   is_encoder_model=True):
+    """
+    Create one DataLoader per forecast horizon on the validation split, built exactly like the test loaders of
+    `get_custom_data_loaders` (same dataset arguments and window sizes; only split='val' differs).
+    - Used to H_o rollout-based model selection on the validation split
+    Args:
+    - Same as `get_custom_data_loaders`.
+    Returns:
+    - Tuple of validation DataLoaders in the order of `test_horizons` (same order and format as the test loaders
+      returned by `get_custom_data_loaders`).
+    """
+    test_horizons= loaders_safety_checks(patch_width, block_size, width_factor, test_horizons)
+    _, sizes_te= get_train_val_test_sizes(patch_width, block_size, width_factor, test_horizons, is_encoder_model)
+
+    """ ----- setup for validation data, windowed like the test data - Encoders/Decoders ----- """
+    # forecast horizons: {96, 192, 336, 720}
+    val_h_loader= {}
+
+    for idx, horizon in enumerate(test_horizons):
+        size_te= sizes_te[idx]
+
+        val_h_ds= Dataset_Custom(
+            root_path=root_path, data_path=dataset_name, from_csv=from_csv, split='val', size=size_te,
+            features='MS', target='OT', scale=scale, timeenc=1, freq=freq, use_time_features=time_covariates
+        )
+        val_h_loader[horizon]= DataLoader(val_h_ds,  batch_size=btc_size, shuffle=False)
+
+    return tuple(val_h_loader[int(h)] for h in test_horizons)
+
+
+
+def get_global_temp_val_horizon_loaders(root_path='./global_temp', data_path='temp_global_hourly_',
+                                        time_path='data_time_', data_cleaner=None, btc_size=16,
+                                        time_covariates=True, patch_width=12, block_size=672,
+                                        width_factor=2, freq='h', test_horizons=None, scale=True,
+                                        is_encoder_model=True, verbose=True, *, train_scaler):
+    """
+    Create one DataLoader per forecast horizon on the validation split of Global Temp, built exactly like the test
+    loaders of `get_global_temp_data_loaders` (same dataset arguments and window sizes; only split='val' differs).
+    - Used to H_o rollout-based model selection on the validation split
+    Args:
+    - Same as `get_global_temp_data_loaders`, plus:
+    - train_scaler: The `tds_scaler` returned by `get_global_temp_data_loaders` (the scaler its test sets use).
+    Returns:
+    - Tuple of validation DataLoaders in the order of `test_horizons` (same order and format as the test loaders
+      returned by `get_global_temp_data_loaders`).
+    """
+    test_horizons= loaders_safety_checks(patch_width, block_size, width_factor, test_horizons)
+    _, sizes_te= get_train_val_test_sizes(patch_width, block_size, width_factor, test_horizons, is_encoder_model)
+
+    """ ----- setup for validation data, windowed like the test data - Encoders/Decoders ----- """
+    # forecast horizons: {96, 192, 336, 720}
+    val_h_loader= {}
+
+    for idx, horizon in enumerate(test_horizons):
+        size_te= sizes_te[idx]
+
+        val_h_ds= Dataset_GlobalTemp(
+            root_path, data_path, time_path, split='val', size=size_te, features='S', target=0,
+            scale=scale, train_scaler=train_scaler, timeenc=1, freq=freq, use_time_features=time_covariates,
+            data_cleaner=data_cleaner, verbose=verbose
+        )
+        val_h_loader[horizon]= DataLoader(val_h_ds,  batch_size=btc_size, shuffle=False)
+
+    return tuple(val_h_loader[int(h)] for h in test_horizons)

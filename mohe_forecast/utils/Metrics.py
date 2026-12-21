@@ -190,6 +190,62 @@ def eval_forecast_horizons(trainer_obj, data_name, test_loader_96=None, test_loa
 
 
 
+def eval_forecast_norm_horizons(trainer_obj, data_name, test_loader_96=None, test_loader_192=None,
+                                test_loader_336=None, test_loader_720=None, dynamic_window=True):
+    """
+    Evaluate multiple forecast horizons, i.e., {96, 192, 336, 720}, exactly like eval_forecast_horizons, but return
+    the geometric mean across horizons, (gmean_mse, gmean_mae), instead of the arithmetic mean.
+    The error grows with the horizon, so an arithmetic mean is dominated by the 720 horizon. The geometric mean,
+    exp(mean(log(metric))), weighs every horizon by its relative change: a 10% improvement counts the same at 96
+    as at 720. It is scale-free, so values from different models compare directly, and (with the same horizons
+    per dataset) the geometric mean of the per-dataset values equals the one over all (dataset, horizon) pairs.
+    - Used to H_o rollout-based model selection on the validation split
+    In distributed mode:
+    - all ranks execute the same horizon sequence;
+    - all ranks call test(), because test() uses distributed collectives;
+    - only the main rank prints and accumulates final metric values.
+    """
+    horizon_mse= []
+    horizon_mae= []
+
+    def eval_one_horizon(horizon, loader, chunk_size=None):
+        if loader is None:
+            return
+        # must happen on all ranks
+        trainer_obj._print(f"\nForecast horizon: {horizon}")
+        trainer_obj.set_forecast_horizon(horizon)
+        mse_metric, mae_metric= get_metrics(trainer_obj, loader, dynamic_window, chunk_size)
+
+        if trainer_obj._is_main_process():
+            horizon_mse.append(mse_metric.value)
+            horizon_mae.append(mae_metric.value)
+            print(mse_metric)
+            print(mae_metric)
+
+        trainer_obj._barrier()
+
+    def geometric_mean(values):
+        # metric values are 0-dim tensors (non-chunked path) or python floats (chunked path)
+        vals= np.array([float(v.item()) if hasattr(v, "item") else float(v) for v in values], dtype=np.float64)
+        if not np.all(np.isfinite(vals) & (vals > 0.0)):
+            return float("nan")
+        return float(np.exp(np.log(vals).mean()))
+
+    trainer_obj._print(f"\n{data_name}")
+    eval_one_horizon( 96, test_loader_96)
+    eval_one_horizon(192, test_loader_192)
+    eval_one_horizon(336, test_loader_336)
+    eval_one_horizon(720, test_loader_720, chunk_size=32)
+
+    if not trainer_obj._is_main_process():
+        return None, None
+    if len(horizon_mse) == 0:
+        return float("nan"), float("nan")
+
+    return geometric_mean(horizon_mse), geometric_mean(horizon_mae)
+
+
+
 def eval_reconstruction_quality(trainer_obj, data_name, test_loader, mask_ratio=None,
                                 masked_out=True, inverse_transform=False, chunk_size=None):
     """
