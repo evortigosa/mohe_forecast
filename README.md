@@ -3,14 +3,19 @@
 This repo is the official implementation for the paper: [MoHETS: Long-term Time Series Forecasting with Mixture-of-Heterogeneous-Experts](https://arxiv.org/abs/2601.21866).
 
 ## Introduction
-In this paper, we introduce MoHETS, an encoder-only time-series forecasting model with a Mixture-of-Heterogeneous-Experts (MoHE) architecture, where specialized expert modules capture periodicity and seasonal patterns, enabling state-of-the-art performance in long-horizon multivariate forecasting tasks. MoHE combines heterogeneous experts at both the
-sequence and patch levels, enhancing specialization while maintaining the scaling benefits observed in standard MoEs to improve computational efficiency and accuracy. We also incorporate a multimodal cross-attention mechanism that integrates external information from exogenous covariates. With this design, MoHETS enhances time series representations by capturing interactions between endogenous features and exogenous information.
+In this paper, we introduce MoHETS, an encoder-only time-series forecasting model with a Mixture-of-Heterogeneous-Experts (MoHE) architecture, where specialized expert modules capture periodicity and seasonal patterns, enabling state-of-the-art performance in long-horizon multivariate forecasting tasks. MoHE combines heterogeneous experts at both the sequence and patch levels, enhancing specialization while maintaining the scaling benefits observed in standard MoEs to improve computational efficiency and accuracy. We also incorporate a multimodal cross-attention mechanism that integrates external information from exogenous covariates. With this design, MoHETS enhances time series representations by capturing interactions between endogenous features and exogenous information.
 
 ## Overall Architecture
-MoHETS: an encoder-only transformer for multivariate time-series forecasting. (a) The input embedding module splits time channels into sequences of channel-independent patch embeddings. (b) The exogenous embedding module projects, fuses, and patches covariates with the input series to produce aligned exogenous patch embeddings. These patches are processed through B stacked Transformer blocks; each block is composed of self-attention, cross-attention, and a (c) Mixture-of-Heterogeneous-Experts (MoHE) layer, where a shared depthwise-convolution expert maintains sequence continuity and routed Fourier experts resolve local spectral patterns. (d) The patch decoder head projects final embeddings to forecasting horizons.
+MoHETS: an encoder-only transformer for multivariate time-series forecasting. (a) The input embedding module splits time channels into sequences of channel-independent patch embeddings. (b) The exogenous embedding module projects, fuses, and patches covariates with the input series to produce aligned exogenous patch embeddings. These patches are processed through B stacked Transformer blocks; each block is composed of self-attention, cross-attention, and a (c) Mixture-of-Heterogeneous-Experts (MoHE) layer, where a shared depthwise-convolution expert maintains sequence continuity and routed Fourier experts apply token-wise periodic and non-periodic transformations. (d) The patch decoder head projects final embeddings to forecasting horizons.
 
 <p align="center">
 <img src=".\figures\model_architecture.png" width="900" height="" alt="" align=center />
+</p>
+
+Motivated by the recurring structure commonly encountered in long-horizon forecasting, we replace the standard MLP-FFNs in the routed expert pool of MoHE with a two-layer adaptation of the Fourier Analysis Network (FAN), which we call an FA-FFN. Each of the two FAN layers splits its output into three concatenated branches: two periodic branches of widths mℓ/4 and mℓ/4, and one activated branch of width mℓ/2. No additional projection is needed to restore the layer width. Because the contraction layer is also a FAN layer, the expert output is a periodic-basis representation.
+
+<p align="center">
+<img src=".\figures\fa_ffn.png" width="400" height="" alt="" align=center />
 </p>
 
 ## TODO List
@@ -63,6 +68,8 @@ Time-MoE (https://github.com/Time-MoE/Time-MoE)
 PatchTST (https://github.com/yuqinie98/PatchTST)
 
 U-ViT (https://github.com/baofff/U-ViT)
+
+FAN (https://github.com/YihongDong/FAN)
 
 ## Contact
 Please let us know if you have any suggestions or find out a mistake: 
